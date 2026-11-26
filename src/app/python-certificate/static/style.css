@@ -1,0 +1,158 @@
+
+/* General page settings */
+@page {
+    size: A4 landscape;
+    margin: 0;
+}
+
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+body {
+    font-family: Georgia, "Times New Roman", serif;
+    background-color: #FFFEF8;
+    color: #052E21;
+}
+
+/* Main certificate */
+.certificate {
+    width: 297mm;
+    height: 210mm;
+    margin: auto;
+    padding: 12mm;
+    background: #FFFEF8;
+}
+
+/* Main certificate border */
+.certificate-content {
+    width: 100%;
+    height: 100%;
+    border: 3px solid #052E21;
+    outline: 1px solid #C9A13B;
+    outline-offset: -8px;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 15mm 18mm;
+}
+
+/* Decorative top symbol */
+.top-decoration {
+    color: #C9A13B;
+    font-size: 34px;
+    margin-bottom: 5px;
+}
+
+/* Main heading */
+h1 {
+    color: #052E21;
+    font-size: 48px;
+    letter-spacing: 8px;
+    font-weight: normal;
+    margin-bottom: 8px;
+}
+
+/* Certificate subtitle */
+h2 {
+    color: #0E6B4F;
+    font-size: 23px;
+    font-weight: normal;
+    letter-spacing: 7px;
+    margin-bottom: 18px;
+}
+
+/* Divider */
+.divider {
+    width: 55%;
+    height: 2px;
+    background: #C9A13B;
+    margin-bottom: 22px;
+}
+
+/* Presented text */
+.presented-text {
+    color: #052E21;
+    font-size: 19px;
+    margin-bottom: 15px;
+}
+
+/* Recipient name */
+.recipient-name {
+    color: #0E6B4F;
+    font-size: 43px;
+    font-style: italic;
+    font-weight: normal;
+    margin-bottom: 12px;
+}
+
+/* Name underline */
+.name-divider {
+    width: 55%;
+    height: 1px;
+    background: #C9A13B;
+    margin-bottom: 15px;
+}
+
+/* Recipient profession */
+.recipient-role {
+    color: #052E21;
+    font-size: 24px;
+    margin-bottom: 35px;
+}
+
+/* Signature section */
+.signature-section {
+    width: 78%;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    margin-top: 10px;
+}
+
+/* Individual signature areas */
+.signature {
+    width: 35%;
+    text-align: center;
+    color: #052E21;
+}
+
+/* Signature line */
+.signature-line {
+    width: 100%;
+    height: 1px;
+    background-color: #0E6B4F;
+    margin-bottom: 12px;
+}
+
+/* Signatory names */
+.signature h4 {
+    font-size: 18px;
+    font-weight: normal;
+    margin-bottom: 5px;
+}
+
+/* Designations */
+.signature p {
+    font-size: 15px;
+    letter-spacing: 1px;
+    color: #0E6B4F;
+}
+
+/* Print settings */
+@media print {
+    body {
+        background: #FFFEF8;
+    }
+
+    .certificate {
+        margin: 0;
+        page-break-after: avoid;
+        break-inside: avoid;
+    }
+}
