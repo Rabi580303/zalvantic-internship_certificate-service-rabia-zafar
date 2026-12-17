@@ -50,5 +50,5 @@ HTML(
 print("Certificate generated successfully!")
 print(f"PDF location: {pdf_file}")
 
-# https://github.com/Rabi580303/zalvantic-internship_certificate-service-rabia-zafar.git
+
 
