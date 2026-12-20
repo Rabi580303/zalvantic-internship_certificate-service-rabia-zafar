@@ -34,7 +34,7 @@ def test_create_document_returns_pdf(tmp_path, monkeypatch):
     assert response.content.startswith(b"%PDF")
 
     # Check that the PDF was created
-    assert (tmp_path / "Rabia_Zafar.pdf").exists()
+    assert len(list(tmp_path.glob("Rabia_Zafar_*.pdf"))) == 1
 
 
 def test_create_document_missing_course_returns_422():
