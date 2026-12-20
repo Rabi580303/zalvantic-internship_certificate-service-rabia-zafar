@@ -42,3 +42,18 @@ __screenshots__/
 # System files
 .DS_Store
 Thumbs.db
+
+
+# Python cache files
+__pycache__/
+*.py[cod]
+
+# Pytest temporary files
+.pytest_cache/
+
+# Generated certificate PDFs
+/src/app/python-certificate/output/*.pdf
+
+# Runtime SQLite database and uploaded template versions
+/src/app/python-certificate/database/templates.db*
+/src/app/python-certificate/database/template_versions/
