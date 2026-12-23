@@ -1,5 +1,6 @@
 
 import sys
+import sqlite3
 from pathlib import Path
 
 from fastapi.testclient import TestClient
@@ -13,8 +14,14 @@ import api
 
 def test_create_document_returns_pdf(tmp_path, monkeypatch):
 
-    # Use a temporary folder for the generated PDF
+    monkeypatch.setenv(
+        "CERTIFICATE_SECRET_KEY",
+        "test-secret-key-for-tests"
+    )
+
+    # Use temporary folders for generated files
     monkeypatch.setattr(api, "OUTPUT_DIR", tmp_path)
+    monkeypatch.setattr(api, "QR_DIR", tmp_path / "qr_codes")
 
     with TestClient(api.app) as client:
 
@@ -26,15 +33,12 @@ def test_create_document_returns_pdf(tmp_path, monkeypatch):
             }
         )
 
-    # Check successful response
     assert response.status_code == 200
-
-    # Check that the response is a PDF
     assert response.headers["content-type"] == "application/pdf"
     assert response.content.startswith(b"%PDF")
 
-    # Check that the PDF was created
     assert len(list(tmp_path.glob("Rabia_Zafar_*.pdf"))) == 1
+    assert len(list((tmp_path / "qr_codes").glob("*.png"))) == 1
 
 
 def test_create_document_missing_course_returns_422():
@@ -48,5 +52,112 @@ def test_create_document_missing_course_returns_422():
             }
         )
 
-    # Check validation error
     assert response.status_code == 422
+
+
+def prepare_verification_database(tmp_path, monkeypatch, modified=False):
+
+    monkeypatch.setenv(
+        "CERTIFICATE_SECRET_KEY",
+        "test-secret-key-for-tests"
+    )
+
+    database_path = tmp_path / "verification_test.db"
+
+    connection = sqlite3.connect(database_path)
+
+    connection.execute("""
+        CREATE TABLE templates (
+            id INTEGER PRIMARY KEY,
+            name TEXT NOT NULL,
+            version INTEGER NOT NULL,
+            file_path TEXT NOT NULL,
+            UNIQUE(name, version)
+        )
+    """)
+
+    connection.execute("""
+        CREATE TABLE certificates (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            recipient_name TEXT NOT NULL,
+            course TEXT NOT NULL,
+            template_id INTEGER NOT NULL,
+            pdf_path TEXT NOT NULL,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            verification_id TEXT UNIQUE,
+            signature TEXT,
+            FOREIGN KEY (template_id) REFERENCES templates(id)
+        )
+    """)
+
+    connection.execute("""
+        INSERT INTO templates (id, name, version, file_path)
+        VALUES (1, 'Test Template', 1, 'test.html')
+    """)
+
+    verification_id = "test-certificate-123"
+
+    certificate_data = {
+        "verification_id": verification_id,
+        "recipient_name": "Rabia Zafar",
+        "course": "Mobile App Development",
+        "template_id": 1
+    }
+
+    signature = api.create_signature(certificate_data)
+
+    stored_course = "Changed Course" if modified else "Mobile App Development"
+
+    connection.execute("""
+        INSERT INTO certificates
+        (recipient_name, course, template_id, pdf_path, verification_id, signature)
+        VALUES (?, ?, ?, ?, ?, ?)
+    """, (
+        "Rabia Zafar",
+        stored_course,
+        1,
+        "test.pdf",
+        verification_id,
+        signature
+    ))
+
+    connection.commit()
+    connection.close()
+
+    monkeypatch.setattr(
+        api,
+        "get_connection",
+        lambda: sqlite3.connect(database_path)
+    )
+
+    return verification_id
+
+
+def test_verify_genuine_certificate(tmp_path, monkeypatch):
+
+    verification_id = prepare_verification_database(
+        tmp_path,
+        monkeypatch
+    )
+
+    with TestClient(api.app) as client:
+        response = client.get(f"/verify/{verification_id}")
+
+    assert response.status_code == 200
+    assert "Genuine" in response.text
+    assert "Rabia Zafar" in response.text
+
+
+def test_verify_modified_certificate_fails(tmp_path, monkeypatch):
+
+    verification_id = prepare_verification_database(
+        tmp_path,
+        monkeypatch,
+        modified=True
+    )
+
+    with TestClient(api.app) as client:
+        response = client.get(f"/verify/{verification_id}")
+
+    assert response.status_code == 200
+    assert "Invalid Certificate" in response.text

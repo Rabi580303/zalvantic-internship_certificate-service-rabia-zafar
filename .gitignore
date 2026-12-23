@@ -57,3 +57,6 @@ __pycache__/
 # Runtime SQLite database and uploaded template versions
 /src/app/python-certificate/database/templates.db*
 /src/app/python-certificate/database/template_versions/
+
+src/app/python-certificate/database/templates_backup.db
+src/app/python-certificate/output/qr_codes/
