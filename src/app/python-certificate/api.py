@@ -1,25 +1,41 @@
 
 from pathlib import Path
-import sqlite3
 import tempfile
 import uuid
+import os
+import base64
+import html
 
 from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, HTMLResponse
 from pydantic import BaseModel, Field
 from jinja2 import Environment
 from weasyprint import HTML
 
 from database.database import get_connection
 from template_manager import upload_template, list_templates
+from verification import (
+    generate_certificate_id,
+    create_signature,
+    verify_signature,
+    create_qr_code
+)
 
 
 # Locate project folders
 BASE_DIR = Path(__file__).resolve().parent
 TEMPLATE_DIR = BASE_DIR / "templates"
 OUTPUT_DIR = BASE_DIR / "output"
+QR_DIR = OUTPUT_DIR / "qr_codes"
 
 OUTPUT_DIR.mkdir(exist_ok=True)
+QR_DIR.mkdir(exist_ok=True)
+
+# Verification website address
+BASE_URL = os.environ.get(
+    "CERTIFICATE_BASE_URL",
+    "http://127.0.0.1:8000"
+).rstrip("/")
 
 # Create FastAPI application
 app = FastAPI(title="Certificate Generator API")
@@ -137,6 +153,44 @@ def create_document(request: DocumentRequest):
                 detail="Template file not found."
             )
 
+        # Prepare certificate information
+        recipient_name = request.name.strip()
+        course = request.course.strip()
+
+        verification_id = generate_certificate_id()
+
+        certificate_data = {
+            "verification_id": verification_id,
+            "recipient_name": recipient_name,
+            "course": course,
+            "template_id": template_id
+        }
+
+        # Create security signature
+        signature = create_signature(certificate_data)
+
+        # Create verification URL
+        verification_url = (
+            f"{BASE_URL}/verify/{verification_id}"
+        )
+
+        # Generate QR code
+        qr_file = QR_DIR / f"{verification_id}.png"
+
+        create_qr_code(
+            verification_url,
+            qr_file
+        )
+
+        # Convert QR image into base64
+        qr_image_data = base64.b64encode(
+            qr_file.read_bytes()
+        ).decode("utf-8")
+
+        qr_data_uri = (
+            f"data:image/png;base64,{qr_image_data}"
+        )
+
         # Read and render the selected template
         environment = Environment()
 
@@ -145,13 +199,39 @@ def create_document(request: DocumentRequest):
         )
 
         html_content = template.render(
-            name=request.name.strip(),
-            role=request.course.strip()
+            name=recipient_name,
+            role=course
         )
+
+        # Add QR code to the certificate
+        qr_html = f"""
+        <div style="text-align:center; margin-top:20px;">
+            <img
+                src="{qr_data_uri}"
+                alt="Certificate Verification QR Code"
+                width="110"
+                height="110"
+            >
+            <p style="font-size:10px;">
+                Certificate ID: {html.escape(verification_id)}
+            </p>
+        </div>
+        """
+
+        if "</body>" in html_content.lower():
+            body_position = html_content.lower().rfind("</body>")
+
+            html_content = (
+                html_content[:body_position]
+                + qr_html
+                + html_content[body_position:]
+            )
+        else:
+            html_content += qr_html
 
         safe_name = "".join(
             character if character.isalnum() else "_"
-            for character in request.name.strip()
+            for character in recipient_name
         ).strip("_") or "certificate"
 
         # Give every generated PDF a unique filename
@@ -164,18 +244,27 @@ def create_document(request: DocumentRequest):
             base_url=str(TEMPLATE_DIR)
         ).write_pdf(str(pdf_file))
 
-        # Remember the exact template version used
+        # Save certificate and verification information
         cursor.execute(
             """
             INSERT INTO certificates
-            (recipient_name, course, template_id, pdf_path)
-            VALUES (?, ?, ?, ?)
+            (
+                recipient_name,
+                course,
+                template_id,
+                pdf_path,
+                verification_id,
+                signature
+            )
+            VALUES (?, ?, ?, ?, ?, ?)
             """,
             (
-                request.name.strip(),
-                request.course.strip(),
+                recipient_name,
+                course,
                 template_id,
-                str(pdf_file)
+                str(pdf_file),
+                verification_id,
+                signature
             )
         )
 
@@ -185,6 +274,81 @@ def create_document(request: DocumentRequest):
             path=pdf_file,
             media_type="application/pdf",
             filename=pdf_file.name
+        )
+
+    finally:
+        connection.close()
+
+
+# Public certificate verification page
+@app.get("/verify/{verification_id}", response_class=HTMLResponse)
+def verify_certificate(verification_id: str):
+
+    connection = get_connection()
+    cursor = connection.cursor()
+
+    try:
+        cursor.execute(
+            """
+            SELECT recipient_name, course, template_id, signature
+            FROM certificates
+            WHERE verification_id = ?
+            """,
+            (verification_id,)
+        )
+
+        certificate = cursor.fetchone()
+
+        if certificate is None:
+            return HTMLResponse(
+                content="""
+                <h1>Certificate Not Found</h1>
+                <p>This certificate could not be found.</p>
+                """,
+                status_code=404
+            )
+
+        recipient_name, course, template_id, stored_signature = certificate
+
+        certificate_data = {
+            "verification_id": verification_id,
+            "recipient_name": recipient_name,
+            "course": course,
+            "template_id": template_id
+        }
+
+        # Check certificate authenticity
+        is_valid = verify_signature(
+            certificate_data,
+            stored_signature
+        )
+
+        if not is_valid:
+            return HTMLResponse(
+                content="""
+                <h1>Invalid Certificate</h1>
+                <p>Certificate information has been changed
+                or its signature is invalid.</p>
+                """,
+                status_code=200
+            )
+
+        return HTMLResponse(
+            content=f"""
+            <html>
+            <head>
+                <title>Certificate Verification</title>
+            </head>
+            <body>
+                <h1>Certificate Verified Successfully</h1>
+                <p><strong>Status:</strong> Genuine</p>
+                <p><strong>Name:</strong> {html.escape(recipient_name)}</p>
+                <p><strong>Course:</strong> {html.escape(course)}</p>
+                <p><strong>Certificate ID:</strong>
+                {html.escape(verification_id)}</p>
+            </body>
+            </html>
+            """
         )
 
     finally:
