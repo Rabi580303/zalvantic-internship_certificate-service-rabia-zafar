@@ -4,3 +4,5 @@ jinja2
 weasyprint
 qrcode[pil]
 python-multipart
+rq
+redis
