@@ -58,5 +58,11 @@ __pycache__/
 /src/app/python-certificate/database/templates.db*
 /src/app/python-certificate/database/template_versions/
 
+# Week 5
 src/app/python-certificate/database/templates_backup.db
 src/app/python-certificate/output/qr_codes/
+
+# Week 6 generated bulk certificate files
+/src/app/python-certificate/bulk_certificates.zip
+/src/app/python-certificate/bulk_test/
+/src/app/python-certificate/output/bulk_zips/
