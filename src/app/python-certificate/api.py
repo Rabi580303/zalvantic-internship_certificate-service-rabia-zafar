@@ -12,6 +12,9 @@ from pydantic import BaseModel, Field
 from jinja2 import Environment
 from weasyprint import HTML
 
+from rq.job import Job
+from rq.exceptions import NoSuchJobError
+
 from database.database import get_connection
 from template_manager import upload_template, list_templates
 from verification import (
@@ -20,6 +23,9 @@ from verification import (
     verify_signature,
     create_qr_code
 )
+
+from queue_config import redis_connection, certificate_queue
+from bulk_jobs import generate_bulk_certificates
 
 
 # Locate project folders
@@ -52,6 +58,18 @@ class DocumentRequest(BaseModel):
 class TemplateUploadRequest(BaseModel):
     name: str = Field(min_length=1)
     html_content: str = Field(min_length=1)
+
+
+# Request model for one certificate in a bulk job
+class BulkCertificateRecord(BaseModel):
+    name: str = Field(min_length=1)
+    course: str = Field(min_length=1)
+
+
+# Request model for bulk certificate generation
+class BulkDocumentRequest(BaseModel):
+    records: list[BulkCertificateRecord] = Field(min_length=50)
+    template_id: int | None = None
 
 
 # List all templates and their versions
@@ -353,3 +371,121 @@ def verify_certificate(verification_id: str):
 
     finally:
         connection.close()
+
+
+# WEEK 6: Submit a bulk certificate generation job
+@app.post("/bulk")
+def create_bulk_job(request: BulkDocumentRequest):
+
+    records = [
+        {
+            "name": record.name.strip(),
+            "course": record.course.strip()
+        }
+        for record in request.records
+    ]
+
+    # Reject names or courses containing only spaces
+    if any(
+        not record["name"] or not record["course"]
+        for record in records
+    ):
+        raise HTTPException(
+            status_code=422,
+            detail="Every record must have a valid name and course."
+        )
+
+    try:
+        job = certificate_queue.enqueue(
+            generate_bulk_certificates,
+            records,
+            request.template_id
+        )
+
+        # Store initial progress information
+        job.meta["total"] = len(records)
+        job.meta["completed"] = 0
+        job.meta["progress"] = 0
+        job.save_meta()
+
+    except Exception as error:
+        raise HTTPException(
+            status_code=503,
+            detail=f"Could not submit bulk job: {str(error)}"
+        )
+
+    return {
+        "message": "Bulk certificate job submitted successfully",
+        "job_id": job.id,
+        "status": "queued",
+        "total": len(records),
+        "completed": 0,
+        "progress": 0
+    }
+
+
+# WEEK 6: Check bulk job status and progress
+@app.get("/bulk/{job_id}")
+def get_bulk_job_status(job_id: str):
+
+    try:
+        job = Job.fetch(
+            job_id,
+            connection=redis_connection
+        )
+
+    except NoSuchJobError:
+        raise HTTPException(
+            status_code=404,
+            detail="Bulk job not found."
+        )
+
+    status = job.get_status(refresh=True)
+
+    if hasattr(status, "value"):
+        status = status.value
+
+    return {
+        "job_id": job.id,
+        "status": status,
+        "total": job.meta.get("total", 0),
+        "completed": job.meta.get("completed", 0),
+        "progress": job.meta.get("progress", 0)
+    }
+
+
+# WEEK 6: Download completed bulk certificates as ZIP
+@app.get("/bulk/{job_id}/download")
+def download_bulk_zip(job_id: str):
+
+    try:
+        job = Job.fetch(
+            job_id,
+            connection=redis_connection
+        )
+
+    except NoSuchJobError:
+        raise HTTPException(
+            status_code=404,
+            detail="Bulk job not found."
+        )
+
+    if not job.is_finished:
+        raise HTTPException(
+            status_code=409,
+            detail="Bulk certificate generation is not finished."
+        )
+
+    zip_path = job.meta.get("zip_file")
+
+    if not zip_path or not Path(zip_path).is_file():
+        raise HTTPException(
+            status_code=404,
+            detail="Bulk ZIP file not found."
+        )
+
+    return FileResponse(
+        path=zip_path,
+        media_type="application/zip",
+        filename=f"{job_id}_certificates.zip"
+    )
