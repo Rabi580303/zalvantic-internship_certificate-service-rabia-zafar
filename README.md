@@ -57,3 +57,55 @@ Angular CLI does not come with an end-to-end testing framework by default. You c
 ## Additional Resources
 
 For more information on using the Angular CLI, including detailed command references, visit the [Angular CLI Overview and Command Reference](https://angular.dev/tools/cli) page.
+
+
+## Backend API Security (Week 7)
+
+The Python certificate service includes security protections to prevent unauthorized access and misuse.
+
+### Security Features
+
+- **API Key Authentication:** Protected API endpoints require an `X-API-Key` header.
+- **Secure Key Storage:** API keys are stored as SHA-256 hashes instead of plain-text secrets.
+- **Rate Limiting:** Each API key is limited to 60 requests per 60-second window.
+- **Audit Logging:** Important actions, including certificate generation, template uploads, bulk job submissions, and certificate revocation, are recorded.
+- **Certificate Revocation:** Authorized users can revoke certificates. The public verification page displays revoked certificates as revoked.
+
+### Protected API Endpoints
+
+- `GET /templates`
+- `POST /templates`
+- `POST /documents`
+- `POST /bulk`
+- `GET /bulk/{job_id}`
+- `GET /bulk/{job_id}/download`
+- `POST /certificates/{verification_id}/revoke`
+
+The certificate verification endpoint `GET /verify/{verification_id}` remains publicly accessible.
+
+### Security Testing
+
+The backend security tests cover:
+
+- Missing, invalid, and revoked API keys.
+- Rate-limit enforcement.
+- Certificate revocation.
+- Audit logging.
+- Existing certificate verification and bulk-generation functionality.
+
+Run the backend tests from the Python service directory:
+
+```powershell
+python -m pytest -q
+```
+
+### OWASP Security Relevance
+
+The implemented protections address security concerns related to:
+
+- **A01: Broken Access Control** — API key authentication and authorization.
+- **A02: Cryptographic Failures** — Hashing API keys before storage.
+- **A04: Insecure Design** — Rate limiting and abuse prevention.
+- **A09: Security Logging and Monitoring** — Audit logs of important actions.
+
+These are targeted protections, not a claim of complete OWASP compliance.
