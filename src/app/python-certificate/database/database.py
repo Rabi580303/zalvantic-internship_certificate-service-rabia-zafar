@@ -17,7 +17,6 @@ def get_connection():
 # Create database tables
 def create_tables():
     connection = get_connection()
-
     cursor = connection.cursor()
 
     try:
@@ -68,6 +67,53 @@ def create_tables():
                 ALTER TABLE certificates
                 ADD COLUMN signature TEXT
             """)
+
+        # WEEK 7: Store hashed API keys
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS api_keys (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                key_hash TEXT NOT NULL UNIQUE,
+                name TEXT NOT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                revoked_at TIMESTAMP,
+                last_used_at TIMESTAMP
+            )
+        """)
+
+        # WEEK 7: Record important system actions
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS audit_logs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                api_key_id INTEGER,
+                action TEXT NOT NULL,
+                target_id TEXT,
+                details TEXT,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (api_key_id) REFERENCES api_keys(id)
+            )
+        """)
+
+        # WEEK 7: Store revoked certificates
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS revoked_certificates (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                verification_id TEXT NOT NULL UNIQUE,
+                reason TEXT,
+                revoked_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                revoked_by INTEGER,
+                FOREIGN KEY (revoked_by) REFERENCES api_keys(id)
+            )
+        """)
+
+        # WEEK 7: Track API requests for rate limiting
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS rate_limit_events (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                api_key_id INTEGER NOT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (api_key_id) REFERENCES api_keys(id)
+            )
+        """)
 
         connection.commit()
 
