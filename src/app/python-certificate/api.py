@@ -5,8 +5,9 @@ import uuid
 import os
 import base64
 import html
+import sqlite3
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Depends
 from fastapi.responses import FileResponse, HTMLResponse
 from pydantic import BaseModel, Field
 from jinja2 import Environment
@@ -16,6 +17,7 @@ from rq.job import Job
 from rq.exceptions import NoSuchJobError
 
 from database.database import get_connection
+from security import require_api_key, record_audit_log
 from template_manager import upload_template, list_templates
 from verification import (
     generate_certificate_id,
@@ -72,10 +74,20 @@ class BulkDocumentRequest(BaseModel):
     template_id: int | None = None
 
 
-# List all templates and their versions
-@app.get("/templates")
-def get_templates():
+# WEEK 7: Request model for certificate revocation
+class RevokeCertificateRequest(BaseModel):
+    reason: str = Field(
+        default="No reason provided",
+        min_length=1
+    )
 
+
+# List all templates and their versions
+# WEEK 7: API key required
+@app.get("/templates")
+def get_templates(
+    api_key_id: int = Depends(require_api_key)
+):
     templates = list_templates()
 
     return [
@@ -92,9 +104,12 @@ def get_templates():
 
 
 # Upload a new HTML template
+# WEEK 7: API key required + audit logging
 @app.post("/templates")
-def create_template(request: TemplateUploadRequest):
-
+def create_template(
+    request: TemplateUploadRequest,
+    api_key_id: int = Depends(require_api_key)
+):
     temp_path = None
 
     try:
@@ -109,6 +124,14 @@ def create_template(request: TemplateUploadRequest):
             temp_path = Path(temp_file.name)
 
         version = upload_template(temp_path, request.name)
+
+        # WEEK 7: Record template upload
+        record_audit_log(
+            api_key_id,
+            "template_uploaded",
+            target_id=request.name,
+            details=f"Version: {version}"
+        )
 
         return {
             "message": "Template uploaded successfully",
@@ -125,15 +148,17 @@ def create_template(request: TemplateUploadRequest):
 
 
 # Generate a PDF using a selected template version
+# WEEK 7: API key required + audit logging
 @app.post("/documents")
-def create_document(request: DocumentRequest):
-
+def create_document(
+    request: DocumentRequest,
+    api_key_id: int = Depends(require_api_key)
+):
     connection = get_connection()
     cursor = connection.cursor()
 
     try:
         if request.template_id is not None:
-
             cursor.execute(
                 """
                 SELECT id, file_path
@@ -142,9 +167,7 @@ def create_document(request: DocumentRequest):
                 """,
                 (request.template_id,)
             )
-
         else:
-
             cursor.execute(
                 """
                 SELECT id, file_path
@@ -288,6 +311,14 @@ def create_document(request: DocumentRequest):
 
         connection.commit()
 
+        # WEEK 7: Record certificate generation
+        record_audit_log(
+            api_key_id,
+            "certificate_generated",
+            target_id=verification_id,
+            details=f"Recipient: {recipient_name}"
+        )
+
         return FileResponse(
             path=pdf_file,
             media_type="application/pdf",
@@ -299,9 +330,10 @@ def create_document(request: DocumentRequest):
 
 
 # Public certificate verification page
+# No API key required
+# WEEK 7: Check revocation before showing genuine status
 @app.get("/verify/{verification_id}", response_class=HTMLResponse)
 def verify_certificate(verification_id: str):
-
     connection = get_connection()
     cursor = connection.cursor()
 
@@ -324,6 +356,40 @@ def verify_certificate(verification_id: str):
                 <p>This certificate could not be found.</p>
                 """,
                 status_code=404
+            )
+
+        # WEEK 7: Check whether the certificate was revoked
+        cursor.execute(
+            """
+            SELECT reason, revoked_at
+            FROM revoked_certificates
+            WHERE verification_id = ?
+            """,
+            (verification_id,)
+        )
+
+        revoked_certificate = cursor.fetchone()
+
+        if revoked_certificate is not None:
+            reason, revoked_at = revoked_certificate
+
+            return HTMLResponse(
+                content=f"""
+                <html>
+                <body>
+                    <h1>Certificate Revoked</h1>
+                    <p><strong>Status:</strong> Revoked</p>
+                    <p><strong>Name:</strong>
+                    {html.escape(certificate[0])}</p>
+                    <p><strong>Reason:</strong>
+                    {html.escape(reason or "No reason provided")}</p>
+                    <p><strong>Revoked at:</strong>
+                    {html.escape(str(revoked_at))}</p>
+                    <p><strong>Certificate ID:</strong>
+                    {html.escape(verification_id)}</p>
+                </body>
+                </html>
+                """
             )
 
         recipient_name, course, template_id, stored_signature = certificate
@@ -373,10 +439,101 @@ def verify_certificate(verification_id: str):
         connection.close()
 
 
-# WEEK 6: Submit a bulk certificate generation job
-@app.post("/bulk")
-def create_bulk_job(request: BulkDocumentRequest):
+# WEEK 7: Revoke a certificate
+# API key required
+@app.post("/certificates/{verification_id}/revoke")
+def revoke_certificate(
+    verification_id: str,
+    request: RevokeCertificateRequest,
+    api_key_id: int = Depends(require_api_key)
+):
+    connection = get_connection()
+    cursor = connection.cursor()
 
+    try:
+        # Check whether the certificate exists
+        cursor.execute(
+            """
+            SELECT id
+            FROM certificates
+            WHERE verification_id = ?
+            """,
+            (verification_id,)
+        )
+
+        certificate = cursor.fetchone()
+
+        if certificate is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Certificate not found."
+            )
+
+        # Check whether it has already been revoked
+        cursor.execute(
+            """
+            SELECT id
+            FROM revoked_certificates
+            WHERE verification_id = ?
+            """,
+            (verification_id,)
+        )
+
+        if cursor.fetchone() is not None:
+            raise HTTPException(
+                status_code=409,
+                detail="Certificate has already been revoked."
+            )
+
+        # Save the revocation record
+        cursor.execute(
+            """
+            INSERT INTO revoked_certificates
+            (verification_id, reason, revoked_by)
+            VALUES (?, ?, ?)
+            """,
+            (
+                verification_id,
+                request.reason,
+                api_key_id
+            )
+        )
+
+        connection.commit()
+
+        # Record the revocation in the audit log
+        record_audit_log(
+            api_key_id,
+            "certificate_revoked",
+            target_id=verification_id,
+            details=request.reason
+        )
+
+        return {
+            "message": "Certificate revoked successfully.",
+            "verification_id": verification_id,
+            "status": "revoked",
+            "reason": request.reason
+        }
+
+    except sqlite3.IntegrityError:
+        connection.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail="Certificate has already been revoked."
+        )
+
+    finally:
+        connection.close()
+
+
+# WEEK 6: Submit a bulk certificate generation job
+# WEEK 7: API key required + audit logging
+@app.post("/bulk")
+def create_bulk_job(
+    request: BulkDocumentRequest,
+    api_key_id: int = Depends(require_api_key)
+):
     records = [
         {
             "name": record.name.strip(),
@@ -414,6 +571,14 @@ def create_bulk_job(request: BulkDocumentRequest):
             detail=f"Could not submit bulk job: {str(error)}"
         )
 
+    # WEEK 7: Record bulk job submission
+    record_audit_log(
+        api_key_id,
+        "bulk_job_submitted",
+        target_id=job.id,
+        details=f"Total certificates: {len(records)}"
+    )
+
     return {
         "message": "Bulk certificate job submitted successfully",
         "job_id": job.id,
@@ -425,9 +590,12 @@ def create_bulk_job(request: BulkDocumentRequest):
 
 
 # WEEK 6: Check bulk job status and progress
+# WEEK 7: API key required
 @app.get("/bulk/{job_id}")
-def get_bulk_job_status(job_id: str):
-
+def get_bulk_job_status(
+    job_id: str,
+    api_key_id: int = Depends(require_api_key)
+):
     try:
         job = Job.fetch(
             job_id,
@@ -455,9 +623,12 @@ def get_bulk_job_status(job_id: str):
 
 
 # WEEK 6: Download completed bulk certificates as ZIP
+# WEEK 7: API key required
 @app.get("/bulk/{job_id}/download")
-def download_bulk_zip(job_id: str):
-
+def download_bulk_zip(
+    job_id: str,
+    api_key_id: int = Depends(require_api_key)
+):
     try:
         job = Job.fetch(
             job_id,
