@@ -132,7 +132,7 @@ def test_missing_api_key_returns_401():
 
 
 # Test invalid API key
-def test_invalid_api_key_returns_401():
+def test_invalid_api_key_returns_401(authenticated_headers):
 
     with TestClient(api.app) as client:
         response = client.get(
