@@ -3,12 +3,12 @@ from pathlib import Path
 import os
 import uuid
 import base64
-import html
 
 from jinja2 import Environment
 from weasyprint import HTML
 
 from database.database import get_connection
+from template_manager import resolve_template_path
 from verification import (
     generate_certificate_id,
     create_signature,
@@ -50,6 +50,7 @@ def generate_certificate(name, course, template_id=None):
                 """
                 SELECT id, file_path
                 FROM templates
+                WHERE name = 'default' AND version = 2
                 ORDER BY id DESC
                 LIMIT 1
                 """
@@ -61,7 +62,7 @@ def generate_certificate(name, course, template_id=None):
             raise ValueError("No template found. Upload a template first.")
 
         template_id = selected_template[0]
-        template_path = Path(selected_template[1])
+        template_path = resolve_template_path(selected_template[1])
 
         if not template_path.is_file():
             raise ValueError("Template file not found.")
@@ -102,33 +103,10 @@ def generate_certificate(name, course, template_id=None):
 
         html_content = template.render(
             name=recipient_name,
-            role=course
+            role=course,
+            qr_data_uri=qr_data_uri,
+            verification_id=verification_id
         )
-
-        qr_html = f"""
-        <div style="text-align:center; margin-top:20px;">
-            <img
-                src="{qr_data_uri}"
-                alt="Certificate Verification QR Code"
-                width="110"
-                height="110"
-            >
-            <p style="font-size:10px;">
-                Certificate ID: {html.escape(verification_id)}
-            </p>
-        </div>
-        """
-
-        if "</body>" in html_content.lower():
-            body_position = html_content.lower().rfind("</body>")
-
-            html_content = (
-                html_content[:body_position]
-                + qr_html
-                + html_content[body_position:]
-            )
-        else:
-            html_content += qr_html
 
         safe_name = "".join(
             character if character.isalnum() else "_"
