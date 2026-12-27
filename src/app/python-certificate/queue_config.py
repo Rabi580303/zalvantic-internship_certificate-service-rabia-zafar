@@ -1,10 +1,13 @@
+
+import os
 import redis
 from rq import Queue
 
-# Connect to the local Memurai server
+
+# Connect to Redis or local Memurai
 redis_connection = redis.Redis(
-    host="127.0.0.1",
-    port=6379,
+    host=os.getenv("REDIS_HOST", "127.0.0.1"),
+    port=int(os.getenv("REDIS_PORT", "6379")),
     db=0
 )
 

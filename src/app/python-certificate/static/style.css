@@ -1,5 +1,4 @@
 
-/* General page settings */
 @page {
     size: A4 landscape;
     margin: 0;
@@ -11,148 +10,184 @@
     box-sizing: border-box;
 }
 
-body {
-    font-family: Georgia, "Times New Roman", serif;
-    background-color: #FFFEF8;
-    color: #052E21;
+html, body {
+    width: 297mm;
+    height: 210mm;
 }
 
-/* Main certificate */
+body {
+    font-family: Georgia, "Times New Roman", serif;
+    background: #F8F7EF;
+    color: #064B36;
+}
+
 .certificate {
     width: 297mm;
     height: 210mm;
-    margin: auto;
-    padding: 12mm;
-    background: #FFFEF8;
+    padding: 9mm;
+    background: #F8F7EF;
 }
 
-/* Main certificate border */
 .certificate-content {
     width: 100%;
     height: 100%;
-    border: 3px solid #052E21;
-    outline: 1px solid #C9A13B;
-    outline-offset: -8px;
     position: relative;
+    overflow: hidden;
+    border: 3px solid #064B36;
+    outline: 1px solid #C9A13B;
+    outline-offset: -7px;
     display: flex;
     flex-direction: column;
     align-items: center;
-    justify-content: center;
     text-align: center;
-    padding: 15mm 18mm;
+    padding: 9mm 18mm 12mm;
 }
 
-/* Decorative top symbol */
-.top-decoration {
-    color: #C9A13B;
-    font-size: 34px;
-    margin-bottom: 5px;
+.brand-logo {
+    width: 48px;
+    height: 48px;
+    margin-bottom: 2px;
 }
 
-/* Main heading */
-h1 {
-    color: #052E21;
-    font-size: 48px;
-    letter-spacing: 8px;
-    font-weight: normal;
+.brand-logo img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+}
+
+.brand-name {
+    color: #064B36;
+    font-size: 11px;
+    font-weight: bold;
+    letter-spacing: 4px;
     margin-bottom: 8px;
 }
 
-/* Certificate subtitle */
+h1 {
+    color: #064B36;
+    font-size: 43px;
+    font-weight: normal;
+    letter-spacing: 8px;
+    margin-bottom: 3px;
+}
+
 h2 {
-    color: #0E6B4F;
-    font-size: 23px;
+    color: #087451;
+    font-size: 20px;
     font-weight: normal;
     letter-spacing: 7px;
-    margin-bottom: 18px;
+    margin-bottom: 11px;
 }
 
-/* Divider */
 .divider {
-    width: 55%;
+    width: 48%;
     height: 2px;
     background: #C9A13B;
-    margin-bottom: 22px;
-}
-
-/* Presented text */
-.presented-text {
-    color: #052E21;
-    font-size: 19px;
-    margin-bottom: 15px;
-}
-
-/* Recipient name */
-.recipient-name {
-    color: #0E6B4F;
-    font-size: 43px;
-    font-style: italic;
-    font-weight: normal;
     margin-bottom: 12px;
 }
 
-/* Name underline */
+.presented-text {
+    color: #315A4B;
+    font-size: 16px;
+    margin-bottom: 8px;
+}
+
+.recipient-name {
+    color: #087451;
+    font-size: 39px;
+    font-style: italic;
+    font-weight: normal;
+    margin-bottom: 7px;
+}
+
 .name-divider {
-    width: 55%;
+    width: 45%;
     height: 1px;
     background: #C9A13B;
+    margin-bottom: 9px;
+}
+
+.recipient-role {
+    color: #064B36;
+    font-size: 21px;
     margin-bottom: 15px;
 }
 
-/* Recipient profession */
-.recipient-role {
-    color: #052E21;
-    font-size: 24px;
-    margin-bottom: 35px;
+/* Move certificate text and signatures slightly downward */
+.certificate-content > :not(.brand-logo):not(.qr-section) {
+    position: relative;
+    top: 3mm;
 }
 
-/* Signature section */
 .signature-section {
-    width: 78%;
+    width: 72%;
     display: flex;
     justify-content: space-between;
     align-items: flex-end;
-    margin-top: 10px;
+    margin-top: auto;
+    margin-bottom: 5mm;
 }
 
-/* Individual signature areas */
 .signature {
-    width: 35%;
+    width: 34%;
     text-align: center;
-    color: #052E21;
+    color: #064B36;
 }
 
-/* Signature line */
 .signature-line {
     width: 100%;
     height: 1px;
-    background-color: #0E6B4F;
-    margin-bottom: 12px;
+    background: #087451;
+    margin-bottom: 7px;
 }
 
-/* Signatory names */
 .signature h4 {
-    font-size: 18px;
-    font-weight: normal;
-    margin-bottom: 5px;
-}
-
-/* Designations */
-.signature p {
     font-size: 15px;
-    letter-spacing: 1px;
-    color: #0E6B4F;
+    font-weight: normal;
+    margin-bottom: 3px;
 }
 
-/* Print settings */
+.signature p {
+    font-size: 12px;
+    letter-spacing: 1px;
+    color: #087451;
+}
+
+.qr-section {
+    position: absolute;
+    right: 13mm;
+    bottom: 10mm;
+    width: 66px;
+    text-align: center;
+}
+
+.qr-section img {
+    width: 55px;
+    height: 55px;
+    display: block;
+    margin: 0 auto 3px;
+}
+
+.qr-section p {
+    color: #064B36;
+    font-size: 7px;
+    overflow-wrap: anywhere;
+}
+
 @media print {
-    body {
-        background: #FFFEF8;
+    html, body {
+        width: 297mm;
+        height: 210mm;
     }
 
     .certificate {
         margin: 0;
         page-break-after: avoid;
+        break-inside: avoid;
+    }
+
+    .certificate-content {
+        page-break-inside: avoid;
         break-inside: avoid;
     }
 }
