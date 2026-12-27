@@ -2,7 +2,7 @@
 import sqlite3
 import shutil
 import re
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
 from database.database import get_connection, DATABASE_PATH
 
@@ -12,6 +12,25 @@ BASE_DIR = Path(__file__).resolve().parent
 TEMPLATE_STORAGE = BASE_DIR / "database" / "template_versions"
 
 TEMPLATE_STORAGE.mkdir(parents=True, exist_ok=True)
+
+
+# Resolve stored template paths on both Windows and Linux
+def resolve_template_path(file_path):
+
+    stored_path = Path(file_path)
+
+    # Use the original path if it exists
+    if stored_path.is_file():
+        return stored_path
+
+    # Handle paths originally saved on Windows
+    filename = PureWindowsPath(str(file_path)).name
+    fallback_path = TEMPLATE_STORAGE / filename
+
+    if fallback_path.is_file():
+        return fallback_path
+
+    return stored_path
 
 
 # Upload and register a new template version

@@ -1,0 +1,44 @@
+
+services:
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build: .
+    restart: unless-stopped
+    command: uvicorn api:app --host 0.0.0.0 --port 8000
+    ports:
+      - "8000:8000"
+    environment:
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      CERTIFICATE_BASE_URL: http://localhost:8000
+      CERTIFICATE_SECRET_KEY: ${CERTIFICATE_SECRET_KEY}
+    volumes:
+      - ./database:/app/database
+      - ./output:/app/output
+    depends_on:
+      redis:
+        condition: service_healthy
+
+  worker:
+    build: .
+    restart: unless-stopped
+    command: python worker.py
+    environment:
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      CERTIFICATE_BASE_URL: http://localhost:8000
+      CERTIFICATE_SECRET_KEY: ${CERTIFICATE_SECRET_KEY}
+    volumes:
+      - ./database:/app/database
+      - ./output:/app/output
+    depends_on:
+      redis:
+        condition: service_healthy
