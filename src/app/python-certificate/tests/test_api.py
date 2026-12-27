@@ -132,7 +132,7 @@ def test_missing_api_key_returns_401():
 
 
 # Test invalid API key
-def test_invalid_api_key_returns_401():
+def test_invalid_api_key_returns_401(authenticated_headers):
 
     with TestClient(api.app) as client:
         response = client.get(
@@ -244,7 +244,7 @@ def test_create_document_returns_pdf(
     connection.execute(
         """
         INSERT INTO templates (id, name, version, file_path)
-        VALUES (1, 'Test Template', 1, ?)
+        VALUES (1, 'default', 2, ?)
         """,
         (str(template_file),)
     )

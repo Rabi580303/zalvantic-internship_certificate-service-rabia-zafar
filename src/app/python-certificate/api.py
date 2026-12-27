@@ -18,7 +18,11 @@ from rq.exceptions import NoSuchJobError
 
 from database.database import get_connection
 from security import require_api_key, record_audit_log
-from template_manager import upload_template, list_templates
+from template_manager import (
+    upload_template,
+    list_templates,
+    resolve_template_path
+)
 from verification import (
     generate_certificate_id,
     create_signature,
@@ -168,10 +172,12 @@ def create_document(
                 (request.template_id,)
             )
         else:
+            # Use default_v2 as the default certificate design
             cursor.execute(
                 """
                 SELECT id, file_path
                 FROM templates
+                WHERE name = 'default' AND version = 2
                 ORDER BY id DESC
                 LIMIT 1
                 """
@@ -182,11 +188,11 @@ def create_document(
         if selected_template is None:
             raise HTTPException(
                 status_code=404,
-                detail="No template found. Upload a template first."
+                detail="Default v2 template not found. Please check the template database."
             )
 
         template_id = selected_template[0]
-        template_path = Path(selected_template[1])
+        template_path = resolve_template_path(selected_template[1])
 
         if not template_path.is_file():
             raise HTTPException(
@@ -197,6 +203,12 @@ def create_document(
         # Prepare certificate information
         recipient_name = request.name.strip()
         course = request.course.strip()
+
+        if not recipient_name or not course:
+            raise HTTPException(
+                status_code=422,
+                detail="Name and course cannot be empty."
+            )
 
         verification_id = generate_certificate_id()
 
@@ -239,36 +251,13 @@ def create_document(
             template_path.read_text(encoding="utf-8")
         )
 
+        # Pass all required certificate variables into the template
         html_content = template.render(
             name=recipient_name,
-            role=course
+            role=course,
+            qr_data_uri=qr_data_uri,
+            verification_id=verification_id
         )
-
-        # Add QR code to the certificate
-        qr_html = f"""
-        <div style="text-align:center; margin-top:20px;">
-            <img
-                src="{qr_data_uri}"
-                alt="Certificate Verification QR Code"
-                width="110"
-                height="110"
-            >
-            <p style="font-size:10px;">
-                Certificate ID: {html.escape(verification_id)}
-            </p>
-        </div>
-        """
-
-        if "</body>" in html_content.lower():
-            body_position = html_content.lower().rfind("</body>")
-
-            html_content = (
-                html_content[:body_position]
-                + qr_html
-                + html_content[body_position:]
-            )
-        else:
-            html_content += qr_html
 
         safe_name = "".join(
             character if character.isalnum() else "_"
