@@ -109,3 +109,31 @@ The implemented protections address security concerns related to:
 - **A09: Security Logging and Monitoring** — Audit logs of important actions.
 
 These are targeted protections, not a claim of complete OWASP compliance.
+
+---
+
+## Week 1: Generate a Certificate PDF
+
+The first week focused on generating one professional certificate PDF using Python.
+
+### Technologies
+- HTML: Defines the certificate structure and content.
+- CSS: Controls the certificate design and layout.
+- Jinja2: Inserts dynamic information into the HTML template.
+- WeasyPrint: Converts the HTML and CSS into a PDF.
+
+### Project Files
+- `src/app/python-certificate/app.py`
+- `src/app/python-certificate/templates/certificate.html`
+- `src/app/python-certificate/static/style.css`
+
+### Run the Certificate Generator
+
+Open PowerShell in the Python certificate directory:
+
+```powershell
+cd src/app/python-certificate
+python app.py
+```
+
+The generated PDF is saved in the `output` directory.
